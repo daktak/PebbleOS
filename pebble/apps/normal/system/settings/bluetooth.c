@@ -42,6 +42,8 @@
 
 #define HINT_VERTICAL_MARGIN_PX (4)
 
+#define SHARING_HEART_RATE_EXTRA_HEIGHT_PX (18)
+
 typedef enum SettingsBluetooth {
   SettingsBluetoothAirplaneMode,
   SettingsBluetoothTotal,
@@ -218,7 +220,11 @@ static void prv_bt_state_changed(void *data, void *context) {
 #if PBL_RECT
 static void prv_draw_stored_remote_item_rect(GContext *ctx, const Layer *cell_layer,
                                              const char *remote_name, const char *connected_string,
-                                             const char *le_string) {
+                                             const char *le_string,
+                                             const char *is_sharing_heart_rate_string) {
+  const GFont font =
+      ((le_string || is_sharing_heart_rate_string) ? fonts_get_system_font(FONT_KEY_GOTHIC_18)
+                                                   : nullptr);
   if (le_string) {
     GRect box = cell_layer->bounds;
     box.size.w -= 5;
@@ -229,14 +235,33 @@ static void prv_draw_stored_remote_item_rect(GContext *ctx, const Layer *cell_la
                        GTextOverflowModeFill, GTextAlignmentRight, nullptr);
   }
 
+  if (is_sharing_heart_rate_string) {
+    const int horizontal_margin = menu_cell_basic_horizontal_inset();
+    GRect box = grect_inset(cell_layer->bounds, GEdgeInsets(0, horizontal_margin));
+    box.origin.y += menu_cell_basic_cell_height() - 6;
+    box.size.h = 24;
+
+    graphics_draw_text(ctx, is_sharing_heart_rate_string, font, box, GTextOverflowModeFill,
+                       GTextAlignmentLeft, nullptr);
+
+    // Gross hack to avoid centering the title / subtitle labels in the entire cell:
+    ((Layer *)cell_layer)->bounds.size.h -= SHARING_HEART_RATE_EXTRA_HEIGHT_PX;
+  }
+
   menu_cell_basic_draw(ctx, cell_layer, remote_name, connected_string, nullptr);
+
+  if (is_sharing_heart_rate_string) {
+    // Restore original height:
+    ((Layer *)cell_layer)->bounds.size.h += SHARING_HEART_RATE_EXTRA_HEIGHT_PX;
+  }
 }
 #endif
 
 #if PBL_ROUND
 static void prv_draw_stored_remote_item_round(GContext *ctx, const Layer *cell_layer,
                                               const char *remote_name, const char *connected_string,
-                                              const char *le_string) {
+                                              const char *le_string,
+                                              const char *is_sharing_heart_rate_string) {
   menu_cell_basic_draw(ctx, cell_layer, remote_name, connected_string, nullptr);
 }
 #endif // PBL_ROUND
@@ -265,15 +290,36 @@ static void draw_stored_remote_item(GContext *ctx, const Layer *cell_layer, uint
     strncpy(&remote_name[ellipsis_start_offset], ellipsis, sizeof(ellipsis));
   }
 
+  const char *is_sharing_heart_rate =
+      (settings_bluetooth_is_sharing_heart_rate_for_stored_remote(remote)
+           ? pbl_i18n_get("Sharing Heart Rate ❤", data)
+           : nullptr);
+
   PBL_IF_RECT_ELSE(prv_draw_stored_remote_item_rect, prv_draw_stored_remote_item_round)(
-      ctx, cell_layer, remote_name, connected_string, le_string);
+      ctx, cell_layer, remote_name, connected_string, le_string, is_sharing_heart_rate);
 
   app_free(remote_name);
+}
+
+bool settings_bluetooth_is_sharing_heart_rate_for_stored_remote(StoredRemote *remote) {
+#ifdef CONFIG_SERVICE_BLE_HRM
+  return remote->ble.is_sharing_heart_rate;
+#else
+  return false;
+#endif // CONFIG_SERVICE_BLE_HRM
 }
 
 #if PBL_RECT
 static int16_t prv_get_row_base_height(SettingsBluetoothData *data, uint16_t row) {
   int16_t height = menu_cell_basic_cell_height();
+#ifdef CONFIG_SERVICE_BLE_HRM
+  if (row > 0) {
+    StoredRemote *remote = (StoredRemote *)list_get_at(data->remote_list_head, row - 1);
+    if (settings_bluetooth_is_sharing_heart_rate_for_stored_remote(remote)) {
+      height += SHARING_HEART_RATE_EXTRA_HEIGHT_PX;
+    }
+  }
+#endif // CONFIG_SERVICE_BLE_HRM
   return height;
 }
 
