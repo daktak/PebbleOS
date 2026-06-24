@@ -180,6 +180,8 @@ typedef struct PBL_PACKED ActivityHRMSettings {
   uint8_t measurement_interval;
   /** Continuous heart rate tracking during detected walks and runs. */
   bool activity_tracking_enabled;
+  /** Share heart rate over BLE with fitness apps. */
+  bool ble_hrm_sharing_enabled;
 } ActivityHRMSettings;
 
 /** @brief SpO2 preferences, as stored in prefs. */
@@ -236,6 +238,7 @@ typedef struct PBL_PACKED ActivitySpO2Settings {
     .enabled = true,                                    \
     .measurement_interval = HRMonitoringInterval_10Min, \
     .activity_tracking_enabled = false,                 \
+    .ble_hrm_sharing_enabled = false,                   \
   }
 
 /** @brief Initializer for the default @ref ActivitySpO2Settings. */
@@ -915,6 +918,20 @@ HRMonitoringInterval activity_prefs_get_spo2_measurement_interval(void);
  * @param interval Interval.
  */
 void activity_prefs_set_spo2_measurement_interval(HRMonitoringInterval interval);
+
+/**
+ * @brief Check whether heart rate is shared over BLE with fitness apps.
+ *
+ * @return true if enabled.
+ */
+bool activity_prefs_ble_hrm_sharing_is_enabled(void);
+
+/**
+ * @brief Enable or disable sharing heart rate over BLE with fitness apps.
+ *
+ * @param enabled If true, enable it.
+ */
+void activity_prefs_ble_hrm_sharing_set_enabled(bool enabled);
 #endif
 
 /**

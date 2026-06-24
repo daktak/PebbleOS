@@ -260,11 +260,19 @@ bool activity_prefs_spo2_is_enabled(void) {
 void activity_prefs_set_spo2_enabled(bool enabled) {
 }
 
+
 HRMonitoringInterval activity_prefs_get_spo2_measurement_interval(void) {
   return HRMonitoringInterval_10Min;
 }
 
 void activity_prefs_set_spo2_measurement_interval(HRMonitoringInterval interval) {
+}
+
+bool activity_prefs_ble_hrm_sharing_is_enabled(void) {
+  return false;
+}
+
+void activity_prefs_ble_hrm_sharing_set_enabled(bool enabled) {
 }
 #endif
 

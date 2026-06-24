@@ -86,6 +86,9 @@ enum SettingsHealthItem {
   SettingsHealthSpO2Enabled,
   SettingsHealthSpO2MonitoringInterval,
 #endif
+#ifdef CONFIG_SERVICE_BLE_HRM
+  SettingsHealthBLEHrmSharing,
+#endif
   NumSettingsHealthItems
 };
 
@@ -219,6 +222,14 @@ static void prv_draw_row_cb(SettingsCallbacks *context, GContext *ctx, const Lay
       break;
     }
 #endif
+#ifdef CONFIG_SERVICE_BLE_HRM
+    case SettingsHealthBLEHrmSharing: {
+      title = pbl_i18n_noop("Activity HR Sharing");
+      subtitle = activity_prefs_ble_hrm_sharing_is_enabled() ? pbl_i18n_noop("On")
+                                                             : pbl_i18n_noop("Off");
+      break;
+    }
+#endif
     default:
       pbl_panic();
   }
@@ -262,6 +273,11 @@ static void prv_select_click_cb(SettingsCallbacks *context, uint16_t row) {
       prv_spo2_interval_menu_push((SettingsHealthData *)context);
       break;
 #endif
+#ifdef CONFIG_SERVICE_BLE_HRM
+    case SettingsHealthBLEHrmSharing:
+      activity_prefs_ble_hrm_sharing_set_enabled(!activity_prefs_ble_hrm_sharing_is_enabled());
+      break;
+#endif
     default:
       pbl_panic();
   }
@@ -273,6 +289,12 @@ static uint16_t prv_num_rows_cb(SettingsCallbacks *context) {
   if (!activity_prefs_tracking_is_enabled()) {
     return 1; // Only show the Health Tracking toggle
   }
+#ifdef CONFIG_SERVICE_BLE_HRM
+  // Only show "Activity HR Sharing" when "HR During Activity" is enabled
+  if (!activity_prefs_hrm_activity_tracking_is_enabled()) {
+    return NumSettingsHealthItems - 1;
+  }
+#endif
   return NumSettingsHealthItems;
 }
 

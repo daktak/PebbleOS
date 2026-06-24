@@ -310,7 +310,7 @@ static uint8_t s_alarms_app_opened = 0;
 #define PREF_KEY_ACTIVITY_HRM_PREFERENCES "hrmPreferences"
 static ActivityHRMSettings s_activity_hrm_preferences = ACTIVITY_HRM_DEFAULT_PREFERENCES;
 #if !UNITTEST
-static_assert(sizeof(ActivityHRMSettings) == 3,
+static_assert(sizeof(ActivityHRMSettings) == 4,
               "ActivityHRMSettings changed size; prv_migrate_activity_hrm_prefs() only widens "
               "records whose fields were appended!");
 #endif
@@ -872,6 +872,9 @@ static bool prv_set_s_activity_hrm_preferences(ActivityHRMSettings *new_settings
 #ifdef CONFIG_SERVICE_HRM
   hrm_manager_handle_prefs_changed();
 #endif // CONFIG_SERVICE_HRM
+#ifdef CONFIG_SERVICE_BLE_HRM
+  ble_hrm_handle_ble_hrm_sharing_enabled(new_settings->ble_hrm_sharing_enabled);
+#endif // CONFIG_SERVICE_BLE_HRM
   return true;
 }
 
@@ -2376,6 +2379,21 @@ void activity_prefs_set_spo2_measurement_interval(HRMonitoringInterval interval)
   if (s_activity_spo2_preferences.measurement_interval != (uint8_t)interval) {
     s_activity_spo2_preferences.measurement_interval = (uint8_t)interval;
     prv_activity_spo2_prefs_store();
+  }
+}
+
+bool activity_prefs_ble_hrm_sharing_is_enabled(void) {
+  return s_activity_hrm_preferences.ble_hrm_sharing_enabled;
+}
+
+void activity_prefs_ble_hrm_sharing_set_enabled(bool enabled) {
+  if (s_activity_hrm_preferences.ble_hrm_sharing_enabled != enabled) {
+    s_activity_hrm_preferences.ble_hrm_sharing_enabled = enabled;
+    prv_pref_set(PREF_KEY_ACTIVITY_HRM_PREFERENCES, &s_activity_hrm_preferences,
+                 sizeof(s_activity_hrm_preferences));
+#ifdef CONFIG_SERVICE_BLE_HRM
+    ble_hrm_handle_ble_hrm_sharing_enabled(enabled);
+#endif
   }
 }
 #endif

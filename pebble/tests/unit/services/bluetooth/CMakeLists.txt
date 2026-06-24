@@ -189,3 +189,10 @@ pebble_unit_test(test_bt_handsfree
     CONFIG_BT_PHONEBOOK=1
     CONFIG_CHARGER_HIGH_LOAD=1
 )
+
+pebble_unit_test(test_ble_hrm
+  SOURCES
+    pebble/apps/common/services/bluetooth/ble_hrm.c
+    pebble/tests/unit/support/fakes/fake_events.c
+  DEFINES CONFIG_SERVICE_HRM
+)
