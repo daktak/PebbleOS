@@ -63,4 +63,9 @@ config NIMBLE_BLE_STORE_MAX_BONDS
 config NIMBLE_BLE_STORE_MAX_CCCDS
     default 16
 
+# Allow two simultaneous BLE links so the watch can stay connected to the phone
+# while a fitness app subscribes to the Heart Rate Service.
+config NIMBLE_BLE_MAX_CONNECTIONS
+    default 2
+
 endif # BT
