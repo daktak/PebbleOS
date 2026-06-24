@@ -19,8 +19,13 @@
 #include <fake_pebble_tasks.h>
 #include <fake_work.h>
 
-FAKE_VOID_FUNC(gap_le_slave_reconnect_hrm_restart);
-FAKE_VOID_FUNC(gap_le_slave_reconnect_hrm_stop);
+#include "stubs_analytics.h"
+#include "stubs_bt_lock.h"
+#include "stubs_logging.h"
+#include "stubs_passert.h"
+#include "stubs_workout_service.h"
+
+FAKE_VOID_FUNC(bt_advertising_set_hrm_sharing);
 FAKE_VALUE_FUNC(bool, activity_prefs_ble_hrm_sharing_is_enabled);
 FAKE_VOID_FUNC(pbl_bt_hrm_service_enable, bool);
 FAKE_VOID_FUNC(pbl_bt_hrm_service_handle_measurement, const struct pbl_bt_hrm_service_measurement *,
@@ -33,8 +38,7 @@ FAKE_VALUE_FUNC(HRMSessionRef, hrm_manager_subscribe_with_callback, AppInstallId
 FAKE_VALUE_FUNC(bool, sys_hrm_manager_unsubscribe, HRMSessionRef);
 
 #define FAKES(FAKE)                           \
-  FAKE(gap_le_slave_reconnect_hrm_restart)    \
-  FAKE(gap_le_slave_reconnect_hrm_stop)       \
+  FAKE(bt_advertising_set_hrm_sharing)        \
   FAKE(activity_prefs_ble_hrm_sharing_is_enabled)  \
   FAKE(pbl_bt_hrm_service_enable)             \
   FAKE(pbl_bt_hrm_service_handle_measurement) \
