@@ -45,4 +45,14 @@ void bt_advertising_set_discoverable(bool discoverable);
  */
 void bt_advertising_set_reconnectable(bool reconnectable);
 
+/**
+ * @brief Advertise the Heart Rate Service so fitness apps find the watch, or stop.
+ *
+ * Aired while connected too, unlike the others: the app connects to the watch while it is still
+ * connected to the phone. Does nothing without `SERVICE_BLE_HRM`.
+ *
+ * @param sharing true while heart rate is being shared.
+ */
+void bt_advertising_set_hrm_sharing(bool sharing);
+
 /** @} */

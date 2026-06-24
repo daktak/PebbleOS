@@ -43,6 +43,14 @@ config SERVICE_BLUETOOTH_ADV_RECONNECT
       discovery. Without it, only discovery is advertised, so that a phone
       can always find and pair the device, bonded or not.
 
+config SERVICE_BLE_HRM
+    bool "Heart rate sharing over BLE"
+    default y
+    depends on HRM && BT_HRM_SERVICE && !RECOVERY_FW
+    help
+      Share heart rate measurements with paired devices through the GATT
+      Heart Rate Service, with the sharing permission popups and settings.
+
 config SERVICE_BLUETOOTH_HANDSFREE
     bool "Hands-free calls"
     default y

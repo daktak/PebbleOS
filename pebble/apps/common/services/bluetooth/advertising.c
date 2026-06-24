@@ -120,6 +120,30 @@ static struct pbl_bt_adv s_reconnect = {
 };
 #endif
 
+#ifdef CONFIG_SERVICE_BLE_HRM
+/* Advertises the Heart Rate Service so fitness apps find the watch while it shares HR. */
+static int prv_set_hrm_fields(void) {
+  static const ble_uuid16_t uuid = BLE_UUID16_INIT(0x180D); // Heart Rate Service
+  struct ble_hs_adv_fields fields = {
+    .flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP,
+    .uuids16 = &uuid,
+    .num_uuids16 = 1,
+    .uuids16_is_complete = 1,
+  };
+  int rc = ble_gap_adv_set_fields(&fields);
+  if (rc != 0) {
+    return rc;
+  }
+
+  return ble_gap_adv_rsp_set_data(nullptr, 0);
+}
+
+static struct pbl_bt_adv s_hrm = {
+  .set_data = prv_set_hrm_fields,
+  .while_connected = true,
+};
+#endif
+
 static void prv_changed(const struct pbl_bt_adv *adv, bool short_interval) {
   PBL_ANALYTICS_TIMER_STOP(ble_adv_short_intvl_time_ms);
   PBL_ANALYTICS_TIMER_STOP(ble_adv_long_intvl_time_ms);
@@ -141,6 +165,9 @@ static struct pbl_bt_adv s_discovery = {
 
 /* In order of priority. */
 static struct pbl_bt_adv *const s_advs[] = {
+#ifdef CONFIG_SERVICE_BLE_HRM
+  &s_hrm,
+#endif
   &s_discovery,
 #ifdef CONFIG_SERVICE_BLUETOOTH_ADV_RECONNECT
   &s_reconnect,
@@ -180,6 +207,16 @@ void bt_advertising_set_reconnectable(bool reconnectable) {
     pbl_bt_adv_enable(&s_reconnect, RECONNECT_SHORT_S);
   } else {
     pbl_bt_adv_disable(&s_reconnect);
+  }
+#endif
+}
+
+void bt_advertising_set_hrm_sharing(bool sharing) {
+#ifdef CONFIG_SERVICE_BLE_HRM
+  if (sharing) {
+    pbl_bt_adv_enable(&s_hrm, RECONNECT_SHORT_S);
+  } else {
+    pbl_bt_adv_disable(&s_hrm);
   }
 #endif
 }

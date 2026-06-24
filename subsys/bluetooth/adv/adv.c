@@ -91,9 +91,9 @@ static void prv_update(void) {
   bool short_interval;
   int rc;
 
-  if (s_config != nullptr && !s_connected) {
+  if (s_config != nullptr) {
     for (size_t i = 0; i < s_config->num_advs; i++) {
-      if (s_config->advs[i]->enabled) {
+      if (s_config->advs[i]->enabled && (!s_connected || s_config->advs[i]->while_connected)) {
         adv = s_config->advs[i];
         break;
       }

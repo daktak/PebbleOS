@@ -35,6 +35,11 @@ struct pbl_bt_adv {
    * end of a connection leaves it as it was.
    */
   uint16_t resume_short_secs;
+  /**
+   * Whether it airs while connected. For advertisements a peer has to see to connect to the
+   * device, e.g. to subscribe to a service the user starts sharing while the phone is connected.
+   */
+  bool while_connected;
   /** @cond INTERNAL_HIDDEN */
   bool enabled;
   uint64_t short_until;
