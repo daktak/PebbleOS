@@ -9,8 +9,11 @@
 #include <pbl/kernel/timezone.h>
 #include <pbl/kernel/work.h>
 #include <pbl/logging/logging.h>
+#include <pbl/services/bluetooth/ble_hrm.h>
 #include <pbl/pp/session.h>
 #include <pbl/util/size.h>
+
+#include <popups/ble_hrm/ble_hrm_stop_sharing_popup.h>
 #include <pbl/util/testing.h>
 #include <pbl/util/units.h>
 
@@ -656,6 +659,18 @@ PBL_T_STATIC ActionResultData *prv_invoke_action(ActionMenu *action_menu,
     case TimelineItemActionTypeOpenWatchApp:
       prv_invoke_local_action(action, pin);
       return nullptr;
+#ifdef CONFIG_SERVICE_BLE_HRM
+    case TimelineItemActionTypeBLEHRMStopSharing: {
+      ble_hrm_revoke_all();
+      const TimelineItemAction *dismiss_action = timeline_item_find_dismiss_action(pin);
+      if (dismiss_action) {
+        timeline_invoke_action(pin, dismiss_action, nullptr);
+      }
+      SimpleDialog *stopped_sharing_dialog = ble_hrm_stop_sharing_popup_create();
+      action_menu_set_result_window(action_menu, &stopped_sharing_dialog->dialog.window);
+      return nullptr;
+    }
+#endif
     case TimelineItemActionTypeAncsResponse:
     case TimelineItemActionTypeAncsGeneric:
     case TimelineItemActionTypeAncsNegative:
@@ -675,7 +690,9 @@ PBL_T_STATIC ActionResultData *prv_invoke_action(ActionMenu *action_menu,
       return prv_invoke_remote_action(action_menu, action, pin, label, 0 /* postpone_time */);
     case TimelineItemActionTypeEmpty:
     case TimelineItemActionTypeUnknown:
+#ifndef CONFIG_SERVICE_BLE_HRM
     case TimelineItemActionTypeBLEHRMStopSharing:
+#endif
       break;
   }
 

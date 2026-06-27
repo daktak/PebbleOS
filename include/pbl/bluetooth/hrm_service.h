@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <host/ble_gap.h>
+
 #include <pbl/bluetooth/types.h>
 
 /**
@@ -42,7 +44,7 @@ void pbl_bt_hrm_service_enable(bool enable);
  * @param num_permitted_devices Number of entries in @p permitted_devices.
  */
 void pbl_bt_hrm_service_handle_measurement(const struct pbl_bt_hrm_service_measurement *measurement,
-                                           const struct pbl_bt_device_internal *permitted_devices,
+                                           const ble_addr_t *permitted_devices,
                                            size_t num_permitted_devices);
 
 /**
@@ -52,7 +54,7 @@ void pbl_bt_hrm_service_handle_measurement(const struct pbl_bt_hrm_service_measu
  * @param device The device.
  * @param is_subscribed true if the device is now subscribed.
  */
-extern void pbl_bt_cb_hrm_service_update_subscription(const struct pbl_bt_device_internal *device,
+extern void pbl_bt_cb_hrm_service_update_subscription(const ble_addr_t *device,
                                                       bool is_subscribed);
 
 /** @} */

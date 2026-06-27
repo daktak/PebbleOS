@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <host/ble_gap.h>
+
 #include <pbl/util/units.h>
 
 /**
@@ -20,7 +22,6 @@
 #define BLE_HRM_REMINDER_POPUP_DELAY_MINS (2 * PBL_MIN_PER_HOUR)
 
 /** @cond INTERNAL_HIDDEN */
-typedef struct GAPLEConnection GAPLEConnection;
 /** @endcond */
 
 /** @brief Opaque pending request for permission to share. */
@@ -47,12 +48,12 @@ bool ble_hrm_is_supported_and_enabled(void);
 /**
  * @brief Check whether heart rate is shared with a connection.
  *
- * The caller must hold bt_lock().
+
  *
- * @param connection LE connection, may be NULL.
+ * @param device Peer address.
  * @return True if subscribed and permitted.
  */
-bool ble_hrm_is_sharing_to_connection(const GAPLEConnection *connection);
+bool ble_hrm_is_sharing_to_connection(const ble_addr_t *device);
 
 /**
  * @brief Check whether heart rate is shared with any device.
@@ -66,9 +67,9 @@ bool ble_hrm_is_sharing(void);
  *
  * Disconnects the link, since the server cannot remove a client's subscription.
  *
- * @param connection LE connection.
+ * @param device Peer address.
  */
-void ble_hrm_revoke_sharing_permission_for_connection(GAPLEConnection *connection);
+void ble_hrm_revoke_sharing_permission_for_connection(const ble_addr_t *device);
 
 /**
  * @brief Revoke sharing permission for all connections, disconnecting them.
@@ -88,11 +89,11 @@ void ble_hrm_handle_ble_hrm_sharing_enabled(bool is_enabled);
  * @brief Handle an LE disconnection.
  *
  * If the device was being shared with, briefly advertises the Heart Rate Service to help it
- * reconnect. Permissions are kept. The caller must hold bt_lock().
+ * reconnect. Permissions are kept.
  *
- * @param connection Disconnected connection.
+ * @param conn_handle Disconnected connection handle.
  */
-void ble_hrm_handle_disconnection(GAPLEConnection *connection);
+void ble_hrm_handle_disconnection(uint16_t conn_handle);
 
 /**
  * @brief Initialize heart rate sharing when the stack starts.

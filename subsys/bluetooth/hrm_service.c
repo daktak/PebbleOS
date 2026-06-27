@@ -13,7 +13,6 @@
 #include <os/os_mbuf.h>
 
 #include "hrm_service.h"
-#include "nimble_type_conversions.h"
 
 PBL_LOG_MODULE_DECLARE(bt, CONFIG_BT_LOG_LEVEL);
 
@@ -94,8 +93,7 @@ static void prv_handle_subscribe_event(struct ble_gap_event *event) {
     return;
   }
 
-  struct pbl_bt_device_internal device;
-  nimble_addr_to_pebble_device(&desc.peer_id_addr, &device);
+  ble_addr_t device = desc.peer_id_addr;
   pbl_bt_cb_hrm_service_update_subscription(&device, is_subscribed);
 }
 
@@ -142,9 +140,20 @@ void pbl_bt_hrm_service_enable(bool enable) {
   // Service is always registered; enable/disable handled via advertising + CCCD.
 }
 
+//! The handle of the connection to @p addr, or BLE_HS_CONN_HANDLE_NONE.
+static uint16_t prv_conn_handle_for_addr(const ble_addr_t *addr) {
+  for (uint16_t handle = 0; handle < MYNEWT_VAL(BLE_MAX_CONNECTIONS); handle++) {
+    struct ble_gap_conn_desc desc;
+    if (ble_gap_conn_find(handle, &desc) == 0 && ble_addr_cmp(&desc.peer_id_addr, addr) == 0) {
+      return handle;
+    }
+  }
+  return BLE_HS_CONN_HANDLE_NONE;
+}
+
 void pbl_bt_hrm_service_handle_measurement(
     const struct pbl_bt_hrm_service_measurement *measurement,
-    const struct pbl_bt_device_internal *permitted_devices, size_t num_permitted_devices) {
+    const ble_addr_t *permitted_devices, size_t num_permitted_devices) {
   if (num_permitted_devices == 0) {
     return;
   }
@@ -169,8 +178,8 @@ void pbl_bt_hrm_service_handle_measurement(
   }
 
   for (size_t i = 0; i < num_permitted_devices; i++) {
-    uint16_t conn_handle;
-    if (!pebble_device_to_nimble_conn_handle(&permitted_devices[i], &conn_handle)) {
+    uint16_t conn_handle = prv_conn_handle_for_addr(&permitted_devices[i]);
+    if (conn_handle == BLE_HS_CONN_HANDLE_NONE) {
       PBL_LOG_DBG("HRM notify: device not connected, skipping");
       continue;
     }

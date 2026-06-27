@@ -182,6 +182,21 @@
       "file": "silk/images/system_nom_nyce_mark.png"
     },
     {
+      "type": "png",
+      "name": "BLE_HRM_SHARE_REQUEST_LARGE",
+      "file": "normal/silk/images/ble_hrm_share_request.png"
+    },
+    {
+      "type": "pdc",
+      "name": "BLE_HRM_SHARED",
+      "file": "normal/silk/images/ble_hrm_shared.svg"
+    },
+    {
+      "type": "png",
+      "name": "BLE_HRM_NOT_SHARED",
+      "file": "normal/silk/images/ble_hrm_not_shared.png"
+    },
+    {
       "type": "pdc",
       "name": "EMOJI_BIG_OPEN_SMILE_LARGE",
       "file": "snowy/images/Pebble_80x80_Emoji_big_open_smile.svg"

@@ -189,10 +189,6 @@ int pbl_bt_start(const uint8_t irk[16]) {
     return -EIO;
   }
 
-#ifdef CONFIG_BLE_HRM_SERVICE
-  hrm_service_init();
-#endif
-
   ble_hs_sched_start();
   if (pbl_sem_take(&s_host_started, PBL_MSEC(START_STOP_TIMEOUT_MS)) != 0) {
     return -ETIMEDOUT;

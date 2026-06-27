@@ -194,5 +194,6 @@ pebble_unit_test(test_ble_hrm
   SOURCES
     pebble/apps/common/services/bluetooth/ble_hrm.c
     pebble/tests/unit/support/fakes/fake_events.c
-  DEFINES CONFIG_SERVICE_HRM
+    pebble/tests/unit/support/fakes/fake_workout_service.c
+  DEFINES CONFIG_SERVICE_HRM CONFIG_SERVICE_BLE_HRM
 )

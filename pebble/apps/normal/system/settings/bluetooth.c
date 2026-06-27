@@ -27,6 +27,7 @@
 #include <pebble/apps/system/settings/menu.h>
 #include <pebble/graphics/fonts/fonts.h>
 #include <pebble/services/bluetooth/bluetooth_ctl.h>
+#include <pbl/services/bluetooth/ble_hrm.h>
 #include <pebble/services/bluetooth/bonding.h>
 #include <pebble/services/bluetooth/link.h>
 #include <pebble/services/bluetooth/local_id.h>
@@ -138,6 +139,9 @@ static void prv_add_ble_remote(const struct pbl_bt_bond_info *info, void *contex
                                      bt_bonding_get_peer_name(&info->addr, name) ? name : nullptr);
 
   remote->ble.connected = bt_link_is_connected_to(&info->addr);
+#ifdef CONFIG_SERVICE_BLE_HRM
+  remote->ble.is_sharing_heart_rate = ble_hrm_is_sharing_to_connection(&info->addr);
+#endif
 
   add_remote(data, remote);
 }
