@@ -83,6 +83,9 @@ typedef struct SettingsBluetoothData {
   struct pbl_wire_subscriber bt_connection_subscriber;
   struct pbl_wire_subscriber bt_pairing_subscriber;
   struct pbl_wire_subscriber bt_peer_name_subscriber;
+#ifdef CONFIG_SERVICE_BLE_HRM
+  struct pbl_wire_subscriber ble_hrm_sharing_subscriber;
+#endif
 } SettingsBluetoothData;
 
 // BT stack interaction stuff
@@ -496,6 +499,14 @@ static void prv_expand_cb(SettingsCallbacks *context) {
   pbl_wire_subscribe(&data->bt_connection_subscriber);
   pbl_wire_subscribe(&data->bt_pairing_subscriber);
   pbl_wire_subscribe(&data->bt_peer_name_subscriber);
+#ifdef CONFIG_SERVICE_BLE_HRM
+  data->ble_hrm_sharing_subscriber = (struct pbl_wire_subscriber){
+    .chan = &ble_hrm_sharing_chan,
+    .fn = prv_remotes_changed,
+    .context = data,
+  };
+  pbl_wire_subscribe(&data->ble_hrm_sharing_subscriber);
+#endif
 
   // Reload & redraw after pairing popup
   app_focus_service_subscribe_handlers((AppFocusHandlers){.did_focus = prv_focus_handler});
@@ -507,6 +518,9 @@ static void prv_expand_cb(SettingsCallbacks *context) {
 static void prv_hide_cb(SettingsCallbacks *context) {
   SettingsBluetoothData *data = (SettingsBluetoothData *)context;
 
+#ifdef CONFIG_SERVICE_BLE_HRM
+  pbl_wire_unsubscribe(&data->ble_hrm_sharing_subscriber);
+#endif
   pbl_wire_unsubscribe(&data->bt_state_subscriber);
   pbl_wire_unsubscribe(&data->bt_connection_subscriber);
   pbl_wire_unsubscribe(&data->bt_pairing_subscriber);

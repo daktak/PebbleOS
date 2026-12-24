@@ -15,13 +15,42 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Stubs & Fakes
 
-#include "fake_event_service.h"
 #include "fake_pebble_tasks.h"
 #include "fake_pbl_malloc.h"
 #include "fake_work.h"
 
 #include "fake_workout_service.h"
 #include "stubs_logging.h"
+
+#include <pebble/services/activity/health_events.h>
+#include <pebble/services/activity/workout_service.h>
+#include <pbl/wire/wire.h>
+
+PBL_WIRE_CHANNEL_DEFINE(health_event_chan);
+PBL_WIRE_CHANNEL_DEFINE(workout_chan);
+
+static struct health_event s_next_health_event;
+static int s_health_events_get_rv;
+
+int health_events_get(uint32_t id, struct health_event *event) {
+  (void)id;
+  if (s_health_events_get_rv != 0) {
+    return s_health_events_get_rv;
+  }
+  *event = s_next_health_event;
+  return 0;
+}
+
+static int s_sharing_state_event_count;
+static uintptr_t s_last_sharing_state_count;
+
+static void prv_on_sharing_state(void *data, void *context) {
+  (void)context;
+  s_sharing_state_event_count++;
+  s_last_sharing_state_count = (uintptr_t)data;
+}
+
+static struct pbl_wire_subscriber s_test_sharing_sub;
 
 // Exposed by ble_hrm.c for unit testing.
 struct pbl_wallclock_work *ble_hrm_timer(void);
@@ -127,19 +156,27 @@ void ble_hrm_handle_disconnection(uint16_t conn_handle);
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Tests
 
-static void prv_assert_event_service_subscribed(bool is_subscribed) {
-  const EventServiceInfo *const info = fake_event_service_get_info(PEBBLE_HEALTH_SERVICE_EVENT);
-  if (is_subscribed) {
-    cl_assert(info->handler);
-  } else {
-    cl_assert_equal_p(NULL, info->handler);
-  }
+static void prv_assert_health_event_subscribed(bool is_subscribed) {
+  const int before = s_pbl_bt_hrm_service_handle_measurement_call_count;
+  s_next_health_event = (struct health_event){
+    .type = HealthEventHeartRateUpdate,
+    .data.heart_rate_update = {
+      .current_bpm = 77,
+      .quality = HRMQuality_Excellent,
+    },
+  };
+  s_health_events_get_rv = 0;
+  pbl_wire_publish(&health_event_chan, (void *)(uintptr_t)1);
+  const bool handled = (s_pbl_bt_hrm_service_handle_measurement_call_count == before + 1);
+  cl_assert_equal_b(is_subscribed, handled);
 }
 
 void test_ble_hrm__cleanup(void) {
   ble_hrm_deinit();
 
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
+
+  pbl_wire_unsubscribe(&s_test_sharing_sub);
 
   fake_pbl_malloc_check_net_allocs();
 
@@ -173,7 +210,16 @@ void test_ble_hrm__initialize(void) {
   s_last_disconnected_conn_handle = BLE_HS_CONN_HANDLE_NONE;
   s_last_sharing_request = NULL;
   s_last_ble_hrm_measurement = (struct pbl_bt_hrm_service_measurement){};
-  fake_event_service_init();
+  s_health_events_get_rv = 0;
+  s_next_health_event = (struct health_event){0};
+  s_sharing_state_event_count = 0;
+  s_last_sharing_state_count = 0;
+
+  s_test_sharing_sub = (struct pbl_wire_subscriber){
+    .chan = &ble_hrm_sharing_chan,
+    .fn = prv_on_sharing_state,
+  };
+  pbl_wire_subscribe(&s_test_sharing_sub);
 
   ble_hrm_init();
 
@@ -193,25 +239,25 @@ static void prv_assert_permissions_ui_and_respond(bool is_granted) {
 }
 
 void test_ble_hrm__sub_unsub(void) {
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
 
   // Device A subscribes:
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_a, true);
 
   // Expect health event subscription NOT to be active yet, need to grant permission first:
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
   cl_assert_equal_b(false, ble_hrm_is_sharing_to_connection(&s_addr_a));
 
   // Expect permissions UI to be presented:
   prv_assert_permissions_ui_and_respond(true /* is_granted */);
 
   // Expect health event subscription to be active:
-  prv_assert_event_service_subscribed(true);
+  prv_assert_health_event_subscribed(true);
   cl_assert_equal_b(true, ble_hrm_is_sharing_to_connection(&s_addr_a));
 
   // Device A subscribes again, should be a no-op, no new permissions prompt:
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_a, true);
-  prv_assert_event_service_subscribed(true);
+  prv_assert_health_event_subscribed(true);
 
   // Device B subscribes, shouldn't resubscribe, but should present a new
   // permission prompt, because it's a different device:
@@ -219,22 +265,22 @@ void test_ble_hrm__sub_unsub(void) {
   cl_assert_equal_b(false, ble_hrm_is_sharing_to_connection(&s_addr_b));
   prv_assert_permissions_ui_and_respond(true /* is_granted */);
   cl_assert_equal_b(true, ble_hrm_is_sharing_to_connection(&s_addr_b));
-  prv_assert_event_service_subscribed(true);
+  prv_assert_health_event_subscribed(true);
 
   // Device A disconnects, shouldn't unsubscribe because B is still subscribed:
   ble_hrm_handle_disconnection(CONN_HANDLE_A);
   cl_assert_equal_b(false, ble_hrm_is_sharing_to_connection(&s_addr_a));
-  prv_assert_event_service_subscribed(true);
+  prv_assert_health_event_subscribed(true);
 
   // Device B unsubscribes, expect to unsubscribe because there are no more
   // devices subscribed to the BLE HRM service:
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_b, false);
   cl_assert_equal_b(false, ble_hrm_is_sharing_to_connection(&s_addr_a));
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
 
   // Device B unsubscribes again, should be no-op
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_b, false);
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
 }
 
 void test_ble_hrm__sub_unsub_resub(void) {
@@ -247,12 +293,12 @@ void test_ble_hrm__sub_unsub_resub(void) {
   // Device A unsubscribes:
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_a, false);
 
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
 
   // Device A re-subscribes, permission should still be valid:
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_a, true);
 
-  prv_assert_event_service_subscribed(true);
+  prv_assert_health_event_subscribed(true);
 }
 
 void test_ble_hrm__revoke(void) {
@@ -264,14 +310,14 @@ void test_ble_hrm__revoke(void) {
 
   cl_assert_equal_b(true, ble_hrm_is_sharing_to_connection(&s_addr_a));
   cl_assert_equal_b(true, ble_hrm_is_sharing());
-  prv_assert_event_service_subscribed(true);
+  prv_assert_health_event_subscribed(true);
 
   // Revoke:
   ble_hrm_revoke_sharing_permission_for_connection(&s_addr_a);
 
   cl_assert_equal_b(false, ble_hrm_is_sharing_to_connection(&s_addr_a));
   cl_assert_equal_b(false, ble_hrm_is_sharing());
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
   prv_assert_last_disconnected(CONN_HANDLE_A);
 }
 
@@ -293,7 +339,7 @@ void test_ble_hrm__revoke_all(void) {
   cl_assert_equal_b(false, ble_hrm_is_sharing_to_connection(&s_addr_a));
   cl_assert_equal_b(false, ble_hrm_is_sharing_to_connection(&s_addr_b));
   cl_assert_equal_b(false, ble_hrm_is_sharing());
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
 }
 
 void test_ble_hrm__revoke_after_disconnection(void) {
@@ -359,30 +405,27 @@ void test_ble_hrm__sub_after_deinit(void) {
   ble_hrm_deinit();
 
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_a, true);
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
 
   ble_hrm_handle_disconnection(CONN_HANDLE_A);
-  prv_assert_event_service_subscribed(false);
+  prv_assert_health_event_subscribed(false);
 
   ble_hrm_init(); // reinit, __cleanup() will deinit again
 }
 
 static void prv_put_and_assert_health_event(HealthEventType type, uint8_t bpm, HRMQuality quality,
                                             bool expect_pbl_bt_cb, bool expected_is_on_wrist) {
-  int call_count_before = s_pbl_bt_hrm_service_handle_measurement_call_count;
+  const int call_count_before = s_pbl_bt_hrm_service_handle_measurement_call_count;
 
-  PebbleEvent event = {
-    .type = PEBBLE_HEALTH_SERVICE_EVENT,
-    .health_event = {
-      .type = type,
-      .data.heart_rate_update = {
-        .current_bpm = bpm,
-        .quality = quality,
-      },
+  s_next_health_event = (struct health_event){
+    .type = type,
+    .data.heart_rate_update = {
+      .current_bpm = bpm,
+      .quality = quality,
     },
   };
-  event_put(&event);
-  fake_event_service_handle_last();
+  s_health_events_get_rv = 0;
+  pbl_wire_publish(&health_event_chan, (void *)(uintptr_t)1);
 
   if (expect_pbl_bt_cb) {
     cl_assert_equal_i(call_count_before + 1, s_pbl_bt_hrm_service_handle_measurement_call_count);
@@ -393,13 +436,8 @@ static void prv_put_and_assert_health_event(HealthEventType type, uint8_t bpm, H
   }
 }
 
-static void prv_put_workout_event(PebbleWorkoutEventType type) {
-  PebbleEvent e = {
-    .type = PEBBLE_WORKOUT_EVENT,
-    .workout = { .type = type },
-  };
-  event_put(&e);
-  fake_event_service_handle_last();
+static void prv_put_workout_event(WorkoutEventType type) {
+  pbl_wire_publish(&workout_chan, (void *)(uintptr_t)type);
 }
 
 void test_ble_hrm__handle_health_event(void) {
@@ -472,13 +510,13 @@ void test_ble_hrm__popup_after_long_continuous_use(void) {
 
 void test_ble_hrm__workout_start_restarts_advert(void) {
   cl_assert_equal_i(0, s_bt_advertising_set_hrm_sharing_call_count);
-  prv_put_workout_event(PebbleWorkoutEvent_Started);
+  prv_put_workout_event(WorkoutEvent_Started);
   cl_assert_equal_i(1, s_bt_advertising_set_hrm_sharing_call_count);
 }
 
 void test_ble_hrm__workout_start_skipped_when_sharing_disabled(void) {
   s_activity_prefs_ble_hrm_sharing_is_enabled = false;
-  prv_put_workout_event(PebbleWorkoutEvent_Started);
+  prv_put_workout_event(WorkoutEvent_Started);
   cl_assert_equal_i(0, s_bt_advertising_set_hrm_sharing_call_count);
 }
 
@@ -487,7 +525,7 @@ void test_ble_hrm__workout_stop_stops_advert_and_disconnects_subscribers(void) {
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_a, true);
   prv_assert_permissions_ui_and_respond(true /* is_granted */);
 
-  prv_put_workout_event(PebbleWorkoutEvent_Stopped);
+  prv_put_workout_event(WorkoutEvent_Stopped);
 
   cl_assert_equal_i(1, s_bt_advertising_set_hrm_sharing_call_count);
   prv_assert_last_disconnected(CONN_HANDLE_A);
@@ -500,7 +538,7 @@ void test_ble_hrm__workout_stop_skips_non_sharers(void) {
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_b, true);
   prv_assert_permissions_ui_and_respond(false /* is_granted */);
 
-  prv_put_workout_event(PebbleWorkoutEvent_Stopped);
+  prv_put_workout_event(WorkoutEvent_Stopped);
 
   cl_assert_equal_i(1, s_bt_advertising_set_hrm_sharing_call_count);
   // Only device A was sharing, so it's the one that got disconnected:
@@ -512,22 +550,21 @@ void test_ble_hrm__toggle_off_emits_sharing_state_event(void) {
   pbl_bt_cb_hrm_service_update_subscription(&s_addr_a, true);
   prv_assert_permissions_ui_and_respond(true /* is_granted */);
 
-  fake_event_reset_count();
+  s_sharing_state_event_count = 0;
+  s_last_sharing_state_count = 99;
   ble_hrm_handle_ble_hrm_sharing_enabled(false);
 
-  cl_assert(fake_event_get_count() >= 1);
-  PebbleEvent e = fake_event_get_last();
-  cl_assert_equal_i(e.type, PEBBLE_BLE_HRM_SHARING_STATE_UPDATED_EVENT);
-  cl_assert_equal_i(e.bluetooth.hrm_sharing_state.subscription_count, 0);
+  cl_assert(s_sharing_state_event_count >= 1);
+  cl_assert_equal_i(0, (int)s_last_sharing_state_count);
   cl_assert_equal_i(1, s_bt_advertising_set_hrm_sharing_call_count);
 }
 
 void test_ble_hrm__toggle_off_no_event_when_no_subs(void) {
-  fake_event_reset_count();
+  s_sharing_state_event_count = 0;
   ble_hrm_handle_ble_hrm_sharing_enabled(false);
 
   // No active subscriptions, so no sharing-state event should be emitted:
-  cl_assert_equal_i(0, fake_event_get_count());
+  cl_assert_equal_i(0, s_sharing_state_event_count);
 }
 
 void test_ble_hrm__init_with_ongoing_workout_restarts_advert(void) {
@@ -537,7 +574,9 @@ void test_ble_hrm__init_with_ongoing_workout_restarts_advert(void) {
   ble_hrm_init();
 
   cl_assert_equal_i(1, s_bt_advertising_set_hrm_sharing_call_count);
-  cl_assert(fake_event_service_get_info(PEBBLE_WORKOUT_EVENT)->handler);
+  // Prove workout subscription is active:
+  prv_put_workout_event(WorkoutEvent_Stopped);
+  cl_assert_equal_i(2, s_bt_advertising_set_hrm_sharing_call_count);
 }
 
 void test_ble_hrm__toggle_off_then_disconnect_no_count_corruption(void) {

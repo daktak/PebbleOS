@@ -5,6 +5,7 @@
 
 #include <pbl/bluetooth/hrm_service.h>
 #include <host/ble_gap.h>
+#include <host/ble_hs.h>
 #include <pbl/kernel/assert.h>
 #include <pbl/kernel/malloc.h>
 #include <pbl/kernel/work.h>
@@ -13,12 +14,10 @@
 #include <pbl/services/bluetooth/ble_hrm.h>
 #include <pbl/util/list.h>
 #include <pbl/util/size.h>
+#include <pbl/wire/wire.h>
 
-#include <applib/event_service_client.h>
-#include <host/ble_gap.h>
-#include <host/ble_hs.h>
 #include <kernel/event_loop.h>
-#include <kernel/events.h>
+#include <pebble/services/activity/health_events.h>
 #include <pebble/services/activity/workout_service.h>
 #include <pebble/services/bluetooth/advertising.h>
 
@@ -39,10 +38,12 @@ typedef struct BLEHRMSharingRequest {
   ble_addr_t addr;
 } BLEHRMSharingRequest;
 
+PBL_WIRE_CHANNEL_DEFINE(ble_hrm_sharing_chan);
+
 static bool s_ble_hrm_is_inited;
 static int s_ble_hrm_subscription_count;
 static struct pbl_wallclock_work s_ble_hrm_timer;
-static EventServiceInfo s_ble_hrm_event_info;
+static struct pbl_wire_subscriber s_ble_hrm_health_sub;
 
 static PBL_MUTEX_DEFINE(s_lock);
 static HrmPeer s_peers[2];
@@ -194,21 +195,25 @@ static size_t prv_copy_sharing_devices(ble_addr_t *devices_out,
   return count;
 }
 
-static void prv_handle_health_event(PebbleEvent *e, void *context) {
+static void prv_handle_health_event(void *data, void *context) {
   if (!s_ble_hrm_is_inited) {
     return;
   }
   if (s_ble_hrm_subscription_count == 0) {
     return;
   }
-  PBL_ASSERTN(e->type == PEBBLE_HEALTH_SERVICE_EVENT);
-  const PebbleHealthEvent *const health_event = &e->health_event;
-  if (health_event->type != HealthEventHeartRateUpdate) {
+
+  struct health_event event;
+  if (health_events_get((uint32_t)(uintptr_t)data, &event) != 0) {
     return;
   }
+  if (event.type != HealthEventHeartRateUpdate) {
+    return;
+  }
+
   const struct pbl_bt_hrm_service_measurement measurement = {
-    .bpm = health_event->data.heart_rate_update.current_bpm,
-    .is_on_wrist = (health_event->data.heart_rate_update.quality >= HRMQuality_Worst),
+    .bpm = event.data.heart_rate_update.current_bpm,
+    .is_on_wrist = (event.data.heart_rate_update.quality >= HRMQuality_Worst),
   };
 
   ble_addr_t sharing_to_devices[4];
@@ -219,16 +224,16 @@ static void prv_handle_health_event(PebbleEvent *e, void *context) {
 
 static void prv_start_hrm_kernel_main(void *unused) {
   PBL_LOG_INFO("BLE HRM sharing started");
-  s_ble_hrm_event_info = (EventServiceInfo){
-    .type = PEBBLE_HEALTH_SERVICE_EVENT,
-    .handler = prv_handle_health_event,
+  s_ble_hrm_health_sub = (struct pbl_wire_subscriber){
+    .chan = &health_event_chan,
+    .fn = prv_handle_health_event,
   };
-  event_service_client_subscribe(&s_ble_hrm_event_info);
+  pbl_wire_subscribe(&s_ble_hrm_health_sub);
 }
 
 static void prv_stop_hrm_kernel_main(void *unused) {
   PBL_LOG_INFO("BLE HRM sharing stopped");
-  event_service_client_unsubscribe(&s_ble_hrm_event_info);
+  pbl_wire_unsubscribe(&s_ble_hrm_health_sub);
 }
 
 static void prv_execute_on_kernel_main(CallbackEventCallback cb) {
@@ -254,17 +259,7 @@ static void prv_put_sharing_state_updated_event(int subscription_count) {
   // 2 purposes of this event:
   // - refresh the Settings/Bluetooth UI whenever a device (un)subscribes.
   // - present a "Sharing HRM" icon in the Settings app glance.
-  PebbleEvent e = {
-    .type = PEBBLE_BLE_HRM_SHARING_STATE_UPDATED_EVENT,
-    .bluetooth = {
-      .le = {
-        .hrm_sharing_state = {
-          .subscription_count = subscription_count,
-        },
-      },
-    },
-  };
-  event_put(&e);
+  pbl_wire_publish(&ble_hrm_sharing_chan, (void *)(uintptr_t)subscription_count);
 }
 
 static void prv_reschedule_popup_timer(void);
@@ -481,20 +476,20 @@ void ble_hrm_handle_disconnection(uint16_t conn_handle) {
   // Just leave the permission until we reboot, toggle airplane mode or the user manually revokes.
 }
 
-static EventServiceInfo s_ble_hrm_workout_event_info;
+static struct pbl_wire_subscriber s_ble_hrm_workout_sub;
 
-static void prv_handle_workout_event(PebbleEvent *e, void *context) {
+static void prv_handle_workout_event(void *data, void *context) {
   if (!s_ble_hrm_is_inited) {
     return;
   }
-  const PebbleWorkoutEvent *workout_event = &e->workout;
+  const WorkoutEventType type = (WorkoutEventType)(uintptr_t)data;
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
   {
-    if (workout_event->type == PebbleWorkoutEvent_Started) {
+    if (type == WorkoutEvent_Started) {
       if (ble_hrm_is_supported_and_enabled()) {
         bt_advertising_set_hrm_sharing(true);
       }
-    } else if (workout_event->type == PebbleWorkoutEvent_Stopped) {
+    } else if (type == WorkoutEvent_Stopped) {
       bt_advertising_set_hrm_sharing(false);
       for (size_t i = 0; i < PBL_ARRAY_SIZE(s_peers); i++) {
         HrmPeer *peer = &s_peers[i];
@@ -509,7 +504,11 @@ static void prv_handle_workout_event(PebbleEvent *e, void *context) {
 }
 
 static void prv_subscribe_workout_events(void *unused) {
-  event_service_client_subscribe(&s_ble_hrm_workout_event_info);
+  s_ble_hrm_workout_sub = (struct pbl_wire_subscriber){
+    .chan = &workout_chan,
+    .fn = prv_handle_workout_event,
+  };
+  pbl_wire_subscribe(&s_ble_hrm_workout_sub);
   if (ble_hrm_is_supported_and_enabled() && workout_service_is_workout_ongoing()) {
     pbl_mutex_lock(&s_lock, PBL_FOREVER);
     bt_advertising_set_hrm_sharing(true);
@@ -518,7 +517,7 @@ static void prv_subscribe_workout_events(void *unused) {
 }
 
 static void prv_unsubscribe_workout_events(void *unused) {
-  event_service_client_unsubscribe(&s_ble_hrm_workout_event_info);
+  pbl_wire_unsubscribe(&s_ble_hrm_workout_sub);
 }
 
 static void prv_handle_connect_event(struct ble_gap_event *event) {
@@ -558,10 +557,6 @@ void ble_hrm_init(void) {
   s_ble_hrm_is_inited = true;
   pbl_wallclock_work_init(&s_ble_hrm_timer, prv_reminder_popup_timer_fn);
 
-  s_ble_hrm_workout_event_info = (EventServiceInfo){
-    .type = PEBBLE_WORKOUT_EVENT,
-    .handler = prv_handle_workout_event,
-  };
   prv_execute_on_kernel_main(prv_subscribe_workout_events);
 
   (void)ble_gap_event_listener_register(&s_gap_event_listener, prv_handle_gap_event, nullptr);

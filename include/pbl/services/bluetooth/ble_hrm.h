@@ -6,6 +6,7 @@
 #include <host/ble_gap.h>
 
 #include <pbl/util/units.h>
+#include <pbl/wire/wire.h>
 
 /**
  * @defgroup services_bluetooth_ble_hrm Heart rate sharing
@@ -20,6 +21,12 @@
 
 /** @brief Interval between sharing reminder popups, in minutes. */
 #define BLE_HRM_REMINDER_POPUP_DELAY_MINS (2 * PBL_MIN_PER_HOUR)
+
+/** @brief Notified when the BLE HRM sharing subscription count changes.
+ *
+ * Data: the subscription count, as a @c uintptr_t.
+ */
+PBL_WIRE_CHANNEL_DECLARE(ble_hrm_sharing_chan);
 
 /** @cond INTERNAL_HIDDEN */
 /** @endcond */

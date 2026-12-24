@@ -193,7 +193,7 @@ pebble_unit_test(test_bt_handsfree
 pebble_unit_test(test_ble_hrm
   SOURCES
     pebble/apps/common/services/bluetooth/ble_hrm.c
-    pebble/tests/unit/support/fakes/fake_events.c
+    pebble/tests/unit/support/fakes/fake_wire.c
     pebble/tests/unit/support/fakes/fake_workout_service.c
   DEFINES CONFIG_SERVICE_HRM CONFIG_SERVICE_BLE_HRM
 )
