@@ -13,7 +13,7 @@
 #include <pbl/pp/session.h>
 #include <pbl/util/size.h>
 
-#include <popups/ble_hrm/ble_hrm_stop_sharing_popup.h>
+#include "../../popups/ble_hrm/ble_hrm_stop_sharing_popup.h"
 #include <pbl/util/testing.h>
 #include <pbl/util/units.h>
 
